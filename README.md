@@ -66,6 +66,7 @@ The submodules are not pinned to tested commits (see [Clone](#1-clone-the-isaacs
 | `isaacsim_workspace` (robot_workcell_usd) | `isaacsim_6.1` @ `27bce12` |
 | `docker/pickit-sim-camera-bridge` | `main` @ `45f1bad` |
 | Isaac Sim | 6.0.1-rc.7, native install, scene `gearbox_disassembly_ur5e.usda` |
+| PCD converter | `publish_hz` 0.5 (see [Point-cloud pipeline](#point-cloud-pipeline)) |
 | Zenoh bridge | `eclipse/zenoh-bridge-ros2dds:1.9.0` |
 | Pickit | 4.0.2-3 (simulated processor), `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` |
 
@@ -332,6 +333,8 @@ PCD converter
 ```
 
 Only Isaac publishes `/ZividCamera/*`. Only the PCD converter publishes `/simulated_camera/depth_registered/*`. Avoid duplicate publishers for either pipeline stage.
+
+The PCD converter publishes at most 0.5 Hz (`publish_hz` in `zivid_pcd_launch.launch.py`, or `publish_hz:=<rate>` as a launch argument). A 972×700 Zivid cloud is about 10.9 MB, so every cloud per second adds about 87 Mbit/s of reliable traffic to the Pickit processor. 0.5 Hz worked in the tested setup and 2 Hz did not. Whether a higher rate works depends on your network: if the Zenoh bridge logs `Closing transport!`, lower the rate again. See the camera bridge's [Network](docker/pickit-sim-camera-bridge/README.md#network) section.
 
 ## Host configuration
 

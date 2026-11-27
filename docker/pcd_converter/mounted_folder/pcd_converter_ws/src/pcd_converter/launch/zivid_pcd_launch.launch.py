@@ -30,7 +30,7 @@ DEFAULTS = {
     "rgb_optical_frame": "simulated_camera/simulated_camera_rgb_optical_frame",
     "root_frame": "simulated_camera/simulated_camera_link",
     "heartbeat_timeout_seconds": "-1.0",
-    "publish_hz": "2.0",
+    "publish_hz": "0.5",
     "sync_slop_seconds": "0.1",
     "sync_queue_size": "5",
     "registration_delay_seconds": "2.0",
