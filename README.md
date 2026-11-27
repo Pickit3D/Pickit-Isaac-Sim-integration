@@ -4,9 +4,9 @@ Isaac Sim simulation and Pickit integration workflow. Supports both native and d
 
 ## What it provides
 
-- Isaac Sim 5.1 simulation with Isaac's internal Jazzy ROS 2 bridge
+- Isaac Sim 5.1 workcell scenes (from robot_workcell_usd) with Isaac's internal Jazzy ROS 2 bridge
 - Native Jazzy point cloud conversion node for Pickit
-- Zenoh bridge for cross-network bridging between ROS 2 topic space and Pickit host interfaces..
+- Zenoh bridge for cross-network bridging between ROS 2 topic space and Pickit host interfaces.
 - Shared Fast DDS configuration and isolated ROS domain for ROS 2 participants
 
 ## Architecture
@@ -39,7 +39,7 @@ The intended startup order is:
 ├── isaacsim_workspace	      # Submodule: https://github.com/ifu-ev/robot_workcell_usd
 │   ├── README.md			  # Refer to README for configuring ROS2 Omnigraph to the example USD file
 │   ├── scenes				
-│   │   └── gearbox_disassembly.usda	        # Example USD file
+│   │   └── gearbox_disassembly_ur5e.usda	# Example USD file
 │   ├── scripts
 │   │   └── add_pickit_and_ros2_omnigraph.py	# Standalone script for adding Omnigraph
 └── README.md
@@ -47,16 +47,31 @@ The intended startup order is:
 
 ## Requirements
 
-- Linux host supported by Isaac Sim 5.1
+- Isaac Sim 5.1, installed natively on a supported Linux host or as the `isaac-sim` container (see [Tested combination](#tested-combination))
 - NVIDIA GPU and a compatible NVIDIA driver
 - Docker Engine and Docker Compose v2
 - NVIDIA Container Toolkit
-- Access to `nvcr.io/nvidia/isaac-sim:5.1.0`
+- For the `isaac-sim` container: access to `nvcr.io/nvidia/isaac-sim:5.1.0` (the tested combination below used a native install)
 - Git
 - X11 session when running RViz from the MoveIt container
 - \>100Gb Disk capacity for Isaac images, cache, logs, assets, and ROS workspaces
 
-## Prerequisits
+## Tested combination
+
+The submodules are not pinned to tested commits (see [Clone](#1-clone-the-isaacsim_51-branch)). The last combination tested end to end, on 2026-11-27:
+
+| Component | Version |
+|---|---|
+| This repository | branch `IsaacSim_5.1` |
+| `isaacsim_workspace` (robot_workcell_usd) | `isaacsim_5.1` @ `fd128f6` |
+| `docker/pickit-sim-camera-bridge` | `main` @ `45f1bad` |
+| Isaac Sim | 5.1.0, native install with its bundled ROS 2 Jazzy libraries, scene `gearbox_disassembly_ur5e.usda` |
+| Zenoh bridge | `eclipse/zenoh-bridge-ros2dds:1.9.0` |
+| Pickit | 4.0.2-3 (simulated processor), `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` |
+
+Test: the scene streams the Zivid point cloud, `ros2_pcd_publisher` converts it and registers the virtual camera, `zenoh-bridge` forwards it, and Pickit detections over its websocket API find the gear. Moving the gearbox by 5 cm in the scene moves the detected pose by the same distance.
+
+## Prerequisites
 
 - Install Docker Engine (with Docker Compose) and NVIDIA container Toolkit following their official installation guide.
 
@@ -70,10 +85,10 @@ docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 
 ## Quick start
 
-### 1. Clone the Jazzy branch
+### 1. Clone the IsaacSim_5.1 branch
 
 ```bash
-git clone --recurse-submodules https://github.com/Pickit3D/Pickit-Isaac-Sim-integration.git Pickit-Isaac-Sim-integration
+git clone --recurse-submodules -b IsaacSim_5.1 https://github.com/Pickit3D/Pickit-Isaac-Sim-integration.git Pickit-Isaac-Sim-integration
 cd Pickit-Isaac-Sim-integration
 git branch --show-current
 ```
@@ -84,7 +99,13 @@ cd Pickit-Isaac-Sim-integration
 git submodule update --init --recursive
 ```
 
-Use the branch intended for Isaac Sim 5.1 and Jazzy.
+The submodules follow branches instead of fixed commits: `robot_workcell_usd` follows `isaacsim_5.1` and `pickit-sim-camera-bridge` follows `main` (see `.gitmodules`). To move both to the newest commit of their branch:
+
+```bash
+git submodule update --init --remote
+```
+
+Plain `git submodule update --init` checks out the commits recorded on this branch, i.e. the [tested combination](#tested-combination).
 
 ### 2. Configure `.env`
 
@@ -189,21 +210,21 @@ Note: For dockerised Isaac-sim, download the IsaacSim WebRTC streaming client fr
 
 Edit the `ROS_AUTOMATIC_DISCOVERY_RANGE` in the compose.yaml file to `SUBNET`. 
 
-Source the appropriate .env file before launching IsaacSim
+Isaac Sim 5.1 runs Python 3.11, so start it with its bundled ROS 2 Jazzy libraries: do not source a system ROS 2 Jazzy (Python 3.12) in the terminal that launches Isaac Sim, or its Python ROS 2 API (`rclpy`) fails to load. Set the same values as `.env` before launching Isaac Sim:
 ```text
-# source your native ros2 jazzy installation first
-
 export ROS_DOMAIN_ID=28                     # same domain id as .env
+export ROS_DISTRO=jazzy
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$ISAACSIM_ROOT/exts/isaacsim.ros2.bridge/jazzy/lib"
 export ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
 export FASTRTPS_DEFAULT_PROFILES_FILE=/home/user/location_to_the_fastdds_config/fastdds.xml
 export FASTDDS_DEFAULT_PROFILES_FILE=/home/user/location_to_the_fastdds_config/fastdds.xml
 
 ```
 
-Navigate to the `isaacsim_workspace/scenes` folder and open the example scene `gearbox_disassembly.usda`. 
+Navigate to the `isaacsim_workspace/scenes` folder and open the example scene `gearbox_disassembly_ur5e.usda`.
 
-The default scene doesn't run the necessary ros2 nodes. Follow the instructions mentioned in `isaacsim_workspace/README.md` and run the `isaacsim_workspace/scripts/add_pickit_and_ros2_omnigraph.py` to add ROS2 Omnigraphs to the scene. With the omnigraphs added, play the simulation to stream the point cloud data to ros2 topics.
+The scene already contains the ROS 2 OmniGraphs (Zivid point cloud, RGB, camera info, TF, joint control). Play the simulation to stream the point cloud to the ROS 2 topics. To recreate the graphs, see `isaacsim_workspace/README.md` and `isaacsim_workspace/scripts/add_pickit_and_ros2_omnigraph.py`.
 
 Then start the remaining ROS services (if not launched) to connect IsaacSim with Pickit:
 
@@ -255,7 +276,7 @@ The shared profile is mounted as:
 The Jazzy/Isaac Sim 5.1 scene is:
 
 ```text
-isaacsim_workspace/scenes/gearbox_disassembly.usda
+isaacsim_workspace/scenes/gearbox_disassembly_ur5e.usda
 ```
 
 Isaac uses its internal Jazzy ROS bridge. Do not source arbitrary system ROS installations into the Isaac application process.

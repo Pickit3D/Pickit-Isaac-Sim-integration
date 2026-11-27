@@ -45,7 +45,7 @@ services:
     command:
       - --enable
       - isaacsim.ros2.bridge
-      - --/app/file=/isaacsim_workspace/scenes/gearbox_disassembly.usda     # replace with your scene
+      - --/app/file=/isaacsim_workspace/scenes/gearbox_disassembly_ur5e.usda     # replace with your scene
 
   # --- OVERRIDE: Zivid/Isaac RGB+XYZ -> Pickit virtual camera bridge ---
   #
