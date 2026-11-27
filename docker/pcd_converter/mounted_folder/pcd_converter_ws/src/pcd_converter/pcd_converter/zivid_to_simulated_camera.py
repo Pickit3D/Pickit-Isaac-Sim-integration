@@ -16,6 +16,7 @@ import copy
 import numpy as np
 import rclpy
 from rclpy.node import Node
+from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.qos import (
     QoSProfile, QoSReliabilityPolicy,
     QoSHistoryPolicy, QoSDurabilityPolicy,
@@ -143,6 +144,12 @@ class ZividToSimulatedCamera(Node):
     def __init__(self):
         super().__init__("zivid_to_simulated_camera")
 
+        # Output rate (launch argument publish_hz). Large clouds over a slow link to the
+        # processor need a lower rate, see the camera bridge README, "Network".
+        self.declare_parameter("publish_hz", PUBLISH_HZ, ParameterDescriptor(dynamic_typing=True))
+        self._publish_hz = float(self.get_parameter("publish_hz").value)
+        self._publish_period = 1.0 / self._publish_hz
+
         # Resolution and camera info cache
         self._cached_n_pts:  int | None = None
         self._cached_out_h:  int | None = None
@@ -177,8 +184,8 @@ class ZividToSimulatedCamera(Node):
             f"zivid_to_simulated_camera v1.7 ready\n"
             f"  SUB  {INPUT_PC_TOPIC}  +  {INPUT_RGB_TOPIC}  (synchronized, slop={SYNC_SLOP}s)\n"
             f"  SUB  {INPUT_CI_TOPIC}  (cached)\n"
-            f"  PUB  {OUTPUT_PC_TOPIC}  @ {PUBLISH_HZ} Hz max\n"
-            f"  PUB  {OUTPUT_CI_TOPIC}  @ {PUBLISH_HZ} Hz (synced with PointCloud2)\n"
+            f"  PUB  {OUTPUT_PC_TOPIC}  @ {self._publish_hz} Hz max\n"
+            f"  PUB  {OUTPUT_CI_TOPIC}  @ {self._publish_hz} Hz (synced with PointCloud2)\n"
             f"  PUB  {REG_TOPIC}  (continuously @ {REG_PUBLISH_HZ} Hz)"
         )
 
@@ -233,9 +240,9 @@ class ZividToSimulatedCamera(Node):
         now = self.get_clock().now().nanoseconds * 1e-9
         if now < self._next_publish_time:
             return
-        self._next_publish_time += PUBLISH_PERIOD
+        self._next_publish_time += self._publish_period
         if self._next_publish_time < now:
-            self._next_publish_time = now + PUBLISH_PERIOD
+            self._next_publish_time = now + self._publish_period
 
         self._update_resolution_cache(pc_msg, img_msg)
 
